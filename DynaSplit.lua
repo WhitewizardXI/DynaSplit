@@ -1,6 +1,7 @@
+```lua
 _addon.name = 'DynaSplit'
-_addon.author = 'ChatGPT'
-_addon.version = '1.8'
+_addon.author = 'Whitewizard'
+_addon.version = '1.0'
 _addon.commands = {'ds', 'dynasplit'}
 
 local texts = require('texts')
@@ -38,14 +39,22 @@ local hud = texts.new('${text}', {
 
 hud:show()
 
+-- =========================
+-- RESET
+-- =========================
 local function reset_totals()
+
     for k,_ in pairs(currency_totals) do
         currency_totals[k] = 0
     end
 
     player_totals = {}
+
 end
 
+-- =========================
+-- TOTAL HELPERS
+-- =========================
 local function get_byne_total()
     return currency_totals['one byne bill']
         + (currency_totals['one hundred byne bill'] * 100)
@@ -61,7 +70,11 @@ local function get_shell_total()
         + (currency_totals['lungo-nango jadeshell'] * 100)
 end
 
+-- =========================
+-- BUILD HUD TEXT
+-- =========================
 local function build_split_text()
+
     local output = ''
 
     local byne_total = get_byne_total()
@@ -82,13 +95,35 @@ local function build_split_text()
 
     output = output .. '\nRaw Totals:\n'
 
-    for currency, amount in pairs(currency_totals) do
-        output = output .. string.format(
-            '%s x%d\n',
-            currency,
-            amount
-        )
-    end
+    output = output .. string.format(
+        'One Byne Bill x%d\n',
+        currency_totals['one byne bill']
+    )
+
+    output = output .. string.format(
+        '100 Byne Bill x%d\n',
+        currency_totals['one hundred byne bill']
+    )
+
+    output = output .. string.format(
+        'Ordelle Bronzepiece x%d\n',
+        currency_totals['ordelle bronzepiece']
+    )
+
+    output = output .. string.format(
+        'Montiont Silverpiece x%d\n',
+        currency_totals['montiont silverpiece']
+    )
+
+    output = output .. string.format(
+        'Tukuku Whiteshell x%d\n',
+        currency_totals['tukuku whiteshell']
+    )
+
+    output = output .. string.format(
+        'Lungo-Nango Jadeshell x%d\n',
+        currency_totals['lungo-nango jadeshell']
+    )
 
     output = output .. '\nPer Person:\n'
 
@@ -120,13 +155,21 @@ local function build_split_text()
     )
 
     return output
+
 end
 
+-- =========================
+-- UPDATE HUD
+-- =========================
 local function update_hud()
     hud:text(build_split_text())
 end
 
+-- =========================
+-- EXPORT LOG
+-- =========================
 local function export_log()
+
     local path = windower.addon_path .. 'logs/'
 
     windower.dir.create(path)
@@ -139,6 +182,7 @@ local function export_log()
     )
 
     if file then
+
         file:write(build_split_text())
         file:close()
 
@@ -146,10 +190,16 @@ local function export_log()
             207,
             '[DynaSplit] Exported log: ' .. timestamp .. '.txt'
         )
+
     end
+
 end
 
+-- =========================
+-- PARTY SPLIT OUTPUT
+-- =========================
 local function send_party_split()
+
     local byne_total = get_byne_total()
     local bronze_total = get_bronze_total()
     local shell_total = get_shell_total()
@@ -164,19 +214,36 @@ local function send_party_split()
     local shell_left = shell_total % split_count
 
     windower.send_command(
-        string.format('input /p Byne: %d each (%d leftover)', byne_each, byne_left)
+        string.format(
+            'input /p Byne: %d each (%d leftover)',
+            byne_each,
+            byne_left
+        )
     )
 
     windower.send_command(
-        string.format('wait 1; input /p Bronze: %d each (%d leftover)', bronze_each, bronze_left)
+        string.format(
+            'wait 1; input /p Bronze: %d each (%d leftover)',
+            bronze_each,
+            bronze_left
+        )
     )
 
     windower.send_command(
-        string.format('wait 2; input /p Shell: %d each (%d leftover)', shell_each, shell_left)
+        string.format(
+            'wait 2; input /p Shell: %d each (%d leftover)',
+            shell_each,
+            shell_left
+        )
     )
+
 end
 
+-- =========================
+-- PLAYER TOTALS
+-- =========================
 local function send_player_totals(players)
+
     local totals = {
         byne_single = 0,
         byne_hundred = 0,
@@ -189,9 +256,11 @@ local function send_player_totals(players)
     local valid_players = {}
 
     for _, player in ipairs(players) do
+
         player = player:lower()
 
         if player_totals[player] then
+
             table.insert(valid_players, player)
 
             totals.byne_single =
@@ -217,14 +286,17 @@ local function send_player_totals(players)
             totals.shell_hundred =
                 totals.shell_hundred
                 + (player_totals[player]['lungo-nango jadeshell'] or 0)
+
         end
     end
 
     if #valid_players == 0 then
+
         windower.add_to_chat(
             207,
             '[DynaSplit] No matching player totals found.'
         )
+
         return
     end
 
@@ -242,45 +314,61 @@ local function send_player_totals(players)
             totals.shell_hundred
         )
     )
+
 end
 
 -- =========================
--- EVENT: Incoming text
+-- INCOMING TEXT
 -- =========================
 windower.register_event('incoming text', function(original)
+
     if not tracking then
         return
     end
 
-    local item = original:lower():match('you find an? (.+) on the')
-        or original:lower():match('obtains an? (.+)%.')
+    local clean = original:lower()
 
-    if item then
-        if currency_totals[item] ~= nil then
-            currency_totals[item] = currency_totals[item] + 1
+    -- Remove timestamps like:
+    -- 23:53:59Player obtains...
+    clean = clean:gsub('^%d%d:%d%d:%d%d', '')
 
-            windower.add_to_chat(
-                207,
-                string.format(
-                    '[DynaSplit] %s +1 (%d)',
-                    item,
-                    currency_totals[item]
-                )
+    -- =========================
+    -- TRACK ONLY OBTAINS
+    -- Prevents double counting
+    -- =========================
+
+    local item =
+        clean:match('obtains an? (.+)%.')
+
+    if item and currency_totals[item] ~= nil then
+
+        currency_totals[item] =
+            currency_totals[item] + 1
+
+        windower.add_to_chat(
+            207,
+            string.format(
+                '[DynaSplit] %s +1 (%d)',
+                item,
+                currency_totals[item]
             )
+        )
 
-            update_hud()
-        end
+        update_hud()
+
     end
 
-    local treasurer, obtained_item = original:match(
-        '([%a%d]+) obtains an? (.+)%.'
-    )
+    -- =========================
+    -- PLAYER TRACKING
+    -- =========================
+
+    local treasurer, obtained_item =
+        clean:match('([%w_]+) obtains an? (.+)%.')
 
     if treasurer and obtained_item then
-        treasurer = treasurer:lower()
-        obtained_item = obtained_item:lower()
 
         if player_totals[treasurer] == nil then
+
             player_totals[treasurer] = {
                 ['one byne bill'] = 0,
                 ['ordelle bronzepiece'] = 0,
@@ -289,23 +377,30 @@ windower.register_event('incoming text', function(original)
                 ['montiont silverpiece'] = 0,
                 ['lungo-nango jadeshell'] = 0,
             }
+
         end
 
         if player_totals[treasurer][obtained_item] ~= nil then
+
             player_totals[treasurer][obtained_item] =
                 player_totals[treasurer][obtained_item] + 1
+
         end
     end
+
 end)
 
 -- =========================
--- EVENT: Commands
+-- COMMANDS
 -- =========================
 windower.register_event('addon command', function(command, ...)
+
     command = command and command:lower() or ''
+
     local args = {...}
 
     if command == 'start' then
+
         tracking = true
 
         if tonumber(args[1]) then
@@ -323,6 +418,7 @@ windower.register_event('addon command', function(command, ...)
         update_hud()
 
     elseif command == 'stop' then
+
         tracking = false
 
         windower.add_to_chat(
@@ -330,11 +426,12 @@ windower.register_event('addon command', function(command, ...)
             '[DynaSplit] Tracking stopped.'
         )
 
-        -- AUTO EXPORT ON STOP
         export_log()
 
     elseif command == 'reset' then
+
         reset_totals()
+
         update_hud()
 
         windower.add_to_chat(
@@ -343,11 +440,18 @@ windower.register_event('addon command', function(command, ...)
         )
 
     elseif command == 'show' then
+
         update_hud()
-        windower.add_to_chat(207, build_split_text())
+
+        windower.add_to_chat(
+            207,
+            build_split_text()
+        )
 
     elseif command == 'split' then
+
         if tonumber(args[1]) then
+
             split_count = tonumber(args[1])
 
             windower.add_to_chat(
@@ -359,31 +463,42 @@ windower.register_event('addon command', function(command, ...)
             )
 
             update_hud()
+
         end
 
     elseif command == 'party' then
+
         send_party_split()
 
     elseif command == 'player' then
+
         if #args > 0 then
+
             send_player_totals(args)
+
         else
+
             windower.add_to_chat(
                 207,
                 '[DynaSplit] Usage: //ds player <name1> [name2] [name3]'
             )
+
         end
 
     elseif command == 'export' then
+
         export_log()
 
     elseif command == 'hide' then
+
         hud:hide()
 
     elseif command == 'hud' then
+
         hud:show()
 
     else
+
         windower.add_to_chat(207, '[DynaSplit] Commands:')
         windower.add_to_chat(207, '//ds start [players]')
         windower.add_to_chat(207, '//ds stop')
@@ -395,23 +510,30 @@ windower.register_event('addon command', function(command, ...)
         windower.add_to_chat(207, '//ds export')
         windower.add_to_chat(207, '//ds hide')
         windower.add_to_chat(207, '//ds hud')
+
     end
+
 end)
 
 -- =========================
--- EVENT: Logout auto-export
+-- AUTO EXPORT ON LOGOUT
 -- =========================
 windower.register_event('logout', function()
+
     if tracking then
         export_log()
     end
+
 end)
 
 -- =========================
--- OPTIONAL SAFETY FIX
+-- SAFETY RESET ON LOAD
 -- =========================
 windower.register_event('load', function()
+
     tracking = false
+
 end)
 
 update_hud()
+```
